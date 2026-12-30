@@ -1,0 +1,65 @@
+=== LOGICAL CLOCK SIMULATOR — EVENT TRACE LOG ===
+Processes: P1, P2, P3
+Total events: 12
+
++----+----------+------+----------+---------+-------------------+---------------------------------+
+| #  | Event ID | Proc | Type     | Lamport | Vector (P1,P2,P3) | Description                     |
++----+----------+------+----------+---------+-------------------+---------------------------------+
+| 1  | P1_e1    | P1   | INTERNAL | 1       | [1, 0, 0]         | Init local state                |
+| 2  | P1_e2    | P1   | SEND     | 2       | [2, 0, 0]         | Send m1 -> P2 (sync_req)        |
+| 3  | P3_e1    | P3   | INTERNAL | 1       | [0, 0, 1]         | Local sensor read               |
+| 4  | P3_e2    | P3   | SEND     | 2       | [0, 0, 2]         | Send m2 -> P2 (telemetry_batch) |
+| 5  | P2_e1    | P2   | RECEIVE  | 3       | [2, 1, 0]         | Recv m1 <- P1 (sync_req)        |
+| 6  | P2_e2    | P2   | SEND     | 4       | [2, 2, 0]         | Send m3 -> P3 (ack_and_config)  |
+| 7  | P1_e3    | P1   | INTERNAL | 3       | [3, 0, 0]         | Flush write-ahead log           |
+| 8  | P3_e3    | P3   | RECEIVE  | 5       | [2, 2, 3]         | Recv m3 <- P2 (ack_and_config)  |
+| 9  | P2_e3    | P2   | RECEIVE  | 5       | [2, 3, 2]         | Recv m2 <- P3 (telemetry_batch) |
+| 10 | P2_e4    | P2   | SEND     | 6       | [2, 4, 2]         | Send m4 -> P1 (commit_notice)   |
+| 11 | P3_e4    | P3   | INTERNAL | 6       | [2, 2, 4]         | Archive snapshot                |
+| 12 | P1_e4    | P1   | RECEIVE  | 7       | [4, 4, 2]         | Recv m4 <- P2 (commit_notice)   |
++----+----------+------+----------+---------+-------------------+---------------------------------+
+
+=== CAUSAL & CONCURRENT EVENT ANALYSIS ===
+Total event pairs evaluated : 66
+Happens-Before pairs (->)   : 44
+Concurrent / Conflict (||)  : 22
+Lamport False-Ordering cases: 17  (L(a) < L(b) but a || b)
+Lamport Clock Condition     : PASS (a -> b => L(a) < L(b))
+
+--- Sample Happens-Before Pairs (showing 12 of 44) ---
+  P1_e1  -> P1_e2  | L: 1 < 2 | V: [1, 0, 0] < [2, 0, 0]
+  P1_e1  -> P2_e1  | L: 1 < 3 | V: [1, 0, 0] < [2, 1, 0]
+  P1_e1  -> P2_e2  | L: 1 < 4 | V: [1, 0, 0] < [2, 2, 0]
+  P1_e1  -> P1_e3  | L: 1 < 3 | V: [1, 0, 0] < [3, 0, 0]
+  P1_e1  -> P3_e3  | L: 1 < 5 | V: [1, 0, 0] < [2, 2, 3]
+  P1_e1  -> P2_e3  | L: 1 < 5 | V: [1, 0, 0] < [2, 3, 2]
+  P1_e1  -> P2_e4  | L: 1 < 6 | V: [1, 0, 0] < [2, 4, 2]
+  P1_e1  -> P3_e4  | L: 1 < 6 | V: [1, 0, 0] < [2, 2, 4]
+  P1_e1  -> P1_e4  | L: 1 < 7 | V: [1, 0, 0] < [4, 4, 2]
+  P1_e2  -> P2_e1  | L: 2 < 3 | V: [2, 0, 0] < [2, 1, 0]
+  P1_e2  -> P2_e2  | L: 2 < 4 | V: [2, 0, 0] < [2, 2, 0]
+  P1_e2  -> P1_e3  | L: 2 < 3 | V: [2, 0, 0] < [3, 0, 0]
+
+--- All Concurrent / Conflicting Pairs (22 pairs) ---
+  P1_e1  || P3_e1  | V: [1, 0, 0] vs [0, 0, 1] | L(P1_e1)=L(P3_e1)=1 [Same Lamport ts]
+  P1_e1  || P3_e2  | V: [1, 0, 0] vs [0, 0, 2] | L(P1_e1)=1 < L(P3_e2)=2 [Lamport false order!]
+  P1_e2  || P3_e1  | V: [2, 0, 0] vs [0, 0, 1] | L(P3_e1)=1 < L(P1_e2)=2 [Lamport false order!]
+  P1_e2  || P3_e2  | V: [2, 0, 0] vs [0, 0, 2] | L(P1_e2)=L(P3_e2)=2 [Same Lamport ts]
+  P3_e1  || P2_e1  | V: [0, 0, 1] vs [2, 1, 0] | L(P3_e1)=1 < L(P2_e1)=3 [Lamport false order!]
+  P3_e1  || P2_e2  | V: [0, 0, 1] vs [2, 2, 0] | L(P3_e1)=1 < L(P2_e2)=4 [Lamport false order!]
+  P3_e1  || P1_e3  | V: [0, 0, 1] vs [3, 0, 0] | L(P3_e1)=1 < L(P1_e3)=3 [Lamport false order!]
+  P3_e2  || P2_e1  | V: [0, 0, 2] vs [2, 1, 0] | L(P3_e2)=2 < L(P2_e1)=3 [Lamport false order!]
+  P3_e2  || P2_e2  | V: [0, 0, 2] vs [2, 2, 0] | L(P3_e2)=2 < L(P2_e2)=4 [Lamport false order!]
+  P3_e2  || P1_e3  | V: [0, 0, 2] vs [3, 0, 0] | L(P3_e2)=2 < L(P1_e3)=3 [Lamport false order!]
+  P2_e1  || P1_e3  | V: [2, 1, 0] vs [3, 0, 0] | L(P2_e1)=L(P1_e3)=3 [Same Lamport ts]
+  P2_e2  || P1_e3  | V: [2, 2, 0] vs [3, 0, 0] | L(P1_e3)=3 < L(P2_e2)=4 [Lamport false order!]
+  P1_e3  || P3_e3  | V: [3, 0, 0] vs [2, 2, 3] | L(P1_e3)=3 < L(P3_e3)=5 [Lamport false order!]
+  P1_e3  || P2_e3  | V: [3, 0, 0] vs [2, 3, 2] | L(P1_e3)=3 < L(P2_e3)=5 [Lamport false order!]
+  P1_e3  || P2_e4  | V: [3, 0, 0] vs [2, 4, 2] | L(P1_e3)=3 < L(P2_e4)=6 [Lamport false order!]
+  P1_e3  || P3_e4  | V: [3, 0, 0] vs [2, 2, 4] | L(P1_e3)=3 < L(P3_e4)=6 [Lamport false order!]
+  P3_e3  || P2_e3  | V: [2, 2, 3] vs [2, 3, 2] | L(P3_e3)=L(P2_e3)=5 [Same Lamport ts]
+  P3_e3  || P2_e4  | V: [2, 2, 3] vs [2, 4, 2] | L(P3_e3)=5 < L(P2_e4)=6 [Lamport false order!]
+  P3_e3  || P1_e4  | V: [2, 2, 3] vs [4, 4, 2] | L(P3_e3)=5 < L(P1_e4)=7 [Lamport false order!]
+  P2_e3  || P3_e4  | V: [2, 3, 2] vs [2, 2, 4] | L(P2_e3)=5 < L(P3_e4)=6 [Lamport false order!]
+  P2_e4  || P3_e4  | V: [2, 4, 2] vs [2, 2, 4] | L(P2_e4)=L(P3_e4)=6 [Same Lamport ts]
+  P3_e4  || P1_e4  | V: [2, 2, 4] vs [4, 4, 2] | L(P3_e4)=6 < L(P1_e4)=7 [Lamport false order!]
